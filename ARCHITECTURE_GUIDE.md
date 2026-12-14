@@ -1,81 +1,83 @@
-# 📋 Guide Complet - Architecture du Jeu du Pendu (Hangman)
+# 📋 Complete Guide - Hangman Game Architecture
 
-> **Document à importer dans Notion pour référence lors de discussions sur le code.**
-
----
-
-## 📑 Table des matières
-
-1. [Vue d'ensemble globale](#vue-densemble)
-2. [Structure des fichiers](#structure-des-fichiers)
-3. [Concepts React expliqués](#concepts-react)
-4. [Flux d'une partie de A à Z](#flux-complet)
-5. [Gestion des états](#gestion-des-états)
-6. [API et communication réseau](#api)
-7. [Modes de jeu](#modes-de-jeu)
-8. [Syntaxe et patterns utilisés](#syntaxe)
+> **Reference document for discussions about the code (can be imported into Notion).**
+> Code excerpts are trimmed to what each section explains; the source files are the reference.
 
 ---
 
-## <a name="vue-densemble"></a>🏗️ Vue d'ensemble globale
+## 📑 Table of contents
 
-### Hiérarchie des composants
+1. [Overview](#overview)
+2. [File structure](#file-structure)
+3. [React concepts explained](#react-concepts)
+4. [A game from start to finish](#game-flow)
+5. [State management](#state-management)
+6. [API and networking](#api)
+7. [Game modes](#game-modes)
+8. [Syntax and patterns](#syntax)
+
+---
+
+## <a name="overview"></a>🏗️ Overview
+
+### Component hierarchy
 
 ```
-Application React
-├─ index.html (point d'ancrage DOM)
+React application
+├─ index.html (DOM anchor)
 │  └── <div id="root"></div>
 │
-├─ main.jsx (point d'entrée JavaScript)
+├─ main.jsx (JavaScript entry point)
 │  └── createRoot(root).render(<App />)
 │
-└─ App.jsx (composant racine)
+└─ App.jsx (root component)
    ├─ useState: currentPage, settings, selectedMode
+   ├─ <FaultyTerminal /> (animated background)
    ├─ <Header /> (navigation)
    └─ renderPage()
-      ├─ HomePage.jsx (quand currentPage = 'home')
-      │  ├─ useHangmanGame() [❌ pas encore TypeScript]
+      ├─ HomePage.jsx (when currentPage = 'home')
+      │  ├─ useHangmanGame() (plain JavaScript, no TypeScript)
       │  ├─ <HangmanFigure />
-      │  ├─ <Keyboard />
       │  ├─ <WordDisplay />
+      │  ├─ <Keyboard />
       │  └─ <MindGameGrid />
       │
-      ├─ SettingsPage.jsx (quand currentPage = 'settings')
-      ├─ GameModePage.jsx (quand currentPage = 'gamemode')
-      └─ ContactPage.jsx (quand currentPage = 'contact')
+      ├─ SettingsPage.jsx (when currentPage = 'settings')
+      ├─ GameModePage.jsx (when currentPage = 'gamemode')
+      └─ ContactPage.jsx (when currentPage = 'contact')
 ```
 
-### Organigramme fonctionnel
+### Functional flow
 
 ```
-Utilisateur interagit
+User interacts
         ↓
-Événement (click, input)
+Event (click, input)
         ↓
-Gestionnaire (onGuess, onMindGameReveal, onHint)
+Handler (onGuess, onMindGameReveal, onHint)
         ↓
 dispatch({ type, payload })
         ↓
-reducer(state, action) → nouvel état
+reducer(state, action) → new state
         ↓
-État met à jour dans useReducer
+State updated in useReducer
         ↓
-React détecte changement → re-rendu automatique
+React detects the change → automatic re-render
         ↓
-Nouvelles valeurs calculées (maskedWord, statusMessage…)
+New derived values (maskedWord, statusMessage…)
         ↓
-Composants enfants reçoivent nouvelles props
+Child components receive new props
         ↓
-Écran mis à jour (DOM re-rendu)
+Screen updated (DOM re-rendered)
 ```
 
 ---
 
-## <a name="structure-des-fichiers"></a>📁 Structure des fichiers en détail
+## <a name="file-structure"></a>📁 File structure in detail
 
-### 1. **main.jsx** — Point d'entrée
+### 1. **main.jsx** — Entry point
 
-**Rôle** : Seul fichier exécuté par le navigateur au démarrage.
+**Role**: the only file the browser runs at startup.
 
 ```javascript
 import { StrictMode } from 'react'
@@ -89,118 +91,120 @@ createRoot(document.getElementById('root')).render(
 )
 ```
 
-**Concepts clés** :
-- `createRoot(element)` : crée une « racine React » sur l'élément DOM
-- `.render(<JSX />)` : demande à React de transformer JSX en DOM réel et d'insérer dans la racine
-- `<StrictMode>` : active les vérifications supplémentaires en dev (exécute les effets 2× pour vérifier le nettoyage)
+**Key concepts**:
+- `createRoot(element)`: creates a "React root" on the DOM element
+- `.render(<JSX />)`: asks React to turn the JSX into real DOM and insert it into the root
+- `<StrictMode>`: enables extra checks in development (runs effects twice to check their cleanup)
 
-**Qu'est-ce que JSX ?**
-- C'est du JavaScript qui ressemble à du HTML/XML
-- `<App />` se transforme en `React.createElement(App)`
-- React le compile via Babel (via Vite)
+**What is JSX?**
+- JavaScript that looks like HTML/XML
+- `<App />` becomes `React.createElement(App)`
+- Compiled by Vite (React plugin)
 
 ---
 
-### 2. **App.jsx** — Orchestrateur global
+### 2. **App.jsx** — Global orchestrator
 
-**Rôle** : Gère les 3 états globaux et décide quelle page afficher.
+**Role**: holds the 3 global states and decides which page to show.
 
 ```javascript
 import { useState } from 'react'
 import { Header } from './components/header.jsx'
 import { HomePage } from './pages/HomePage.jsx'
-// ... autres imports
+// ... other imports
 
 const App = () => {
-  // --- États globaux ---
+  // --- Global state ---
   const [currentPage, setCurrentPage] = useState('home')
   const [settings, setSettings] = useState({
     difficulty: 'medium',   // 'easy' | 'medium' | 'hard'
-    hints: true,            // Activer/désactiver les indices
+    hints: true,            // hint button enabled or not
     language: 'en-GB',      // 'en-GB' | 'fr-FR'
   })
   const [selectedMode, setSelectedMode] = useState('regular')
   // 'regular' | 'streak' | 'speedrun' | 'mindgame'
 
-  // --- Mise à jour partielle des settings ---
+  // --- Partial settings update ---
   const updateSettings = (partialSettings) => {
     setSettings((prev) => ({ ...prev, ...partialSettings }))
   }
 
-  // --- Rendu conditionnel ---
+  // --- Conditional rendering ---
   const renderPage = () => {
-    switch (currentPage) {
-      case 'home':
-        return <HomePage settings={settings} selectedMode={selectedMode} />
-      case 'settings':
-        return <SettingsPage settings={settings} onUpdateSettings={updateSettings} />
-      // etc...
+    if (currentPage === 'home') {
+      return <HomePage settings={settings} selectedMode={selectedMode} />
     }
+    if (currentPage === 'settings') {
+      return <SettingsPage settings={settings} onChange={updateSettings} />
+    }
+    // etc...
   }
 
   return (
-    <>
-      <Header currentPage={currentPage} setCurrentPage={setCurrentPage} />
-      {renderPage()}
-    </>
+    <main className="app-shell">
+      {/* FaultyTerminal background */}
+      <Header currentPage={currentPage} onNavigate={setCurrentPage} />
+      <section className="page-content">{renderPage()}</section>
+    </main>
   )
 }
 
 export default App
 ```
 
-**Concepts clés** :
-- `useState` : hook pour gérer l'état local simple (une valeur + un setter)
-- **Spread operator** (`...`) : `{ ...prev, ...partialSettings }` fusionne deux objets
-  - Copie toutes les props de `prev`, puis les remplace par celles de `partialSettings`
-  - Exemple : `{ ...{ a: 1, b: 2 }, ...{ b: 3 } }` → `{ a: 1, b: 3 }`
-- **Props** : données passées aux composants enfants comme des attributs
-  - `<HomePage settings={settings} />` → HomePage reçoit `settings` dans sa déstructuration
+**Key concepts**:
+- `useState`: hook for simple local state (a value + a setter)
+- **Spread operator** (`...`): `{ ...prev, ...partialSettings }` merges two objects
+  - Copies every property of `prev`, then overrides them with those of `partialSettings`
+  - Example: `{ ...{ a: 1, b: 2 }, ...{ b: 3 } }` → `{ a: 1, b: 3 }`
+- **Props**: data passed to child components as attributes
+  - `<HomePage settings={settings} />` → HomePage receives `settings` in its destructuring
 
 ---
 
-### 3. **pages/HomePage.jsx** — Page du jeu
+### 3. **pages/HomePage.jsx** — Game page
 
-**Rôle** : Assemble tous les composants du moteur de jeu et délègue la logique au hook.
+**Role**: assembles the game components and delegates the logic to the hook.
 
 ```javascript
 import { useState } from 'react'
 import { useHangmanGame } from '../hooks/useHangmanGame.js'
 import { HangmanFigure } from '../components/HangmanFigure.jsx'
 import { Keyboard } from '../components/Keyboard.jsx'
+import { MindGameGrid } from '../components/MindGameGrid.jsx'
 import { WordDisplay } from '../components/WordDisplay.jsx'
 
 export const HomePage = ({ settings, selectedMode }) => {
   const [letter, setLetter] = useState('')
 
-  // --- Appel du hook personnalisé ---
-  // Déstructure l'objet retourné en variables distinctes
+  // --- Custom hook call ---
+  // Destructures the returned object into separate variables
   const {
     status,              // 'idle' | 'loading' | 'playing' | 'won' | 'lost' | 'error'
-    error,               // Message d'erreur éventuel
-    maskedWord,          // Mot avec _ à la place des lettres non devinées
-    usedLetters,         // Toutes les lettres proposées (bonnes et mauvaises)
-    wrongLetters,        // Seulement les mauvaises lettres
-    mindGameCards,       // Cartes pour le mode mind game
-    remainingLives,      // Vies restantes
-    maxLives,            // Nombre total de vies
-    remainingSeconds,    // Timer du mode speedrun
-    streak,              // Nombre de victoires consécutives (mode streak)
-    canUseHint,          // Booléen : indice disponible ?
-    onGuess,             // Fonction : proposer une lettre
-    onMindGameReveal,    // Fonction : révéler une carte
-    onHint,              // Fonction : utiliser l'indice
-    startNewGame,        // Fonction : nouvelle partie
+    error,               // Error message, if any
+    maskedWord,          // Word with _ in place of letters not found yet
+    usedLetters,         // Every letter played (right and wrong)
+    wrongLetters,        // Wrong letters only
+    mindGameCards,       // Cards for the mind game mode
+    remainingLives,      // Lives left
+    maxLives,            // Total number of lives
+    remainingSeconds,    // Speedrun timer
+    streak,              // Consecutive wins (streak mode)
+    canUseHint,          // Boolean: hint available?
+    onGuess,             // Function: play a letter
+    onMindGameReveal,    // Function: reveal a card
+    onHint,              // Function: use the hint
+    startNewGame,        // Function: new game
   } = useHangmanGame({ settings, selectedMode })
 
-  // --- Gestionnaire de soumission du formulaire ---
+  // --- Form submit handler ---
   const handleSubmit = (event) => {
-    event.preventDefault()      // Empêche le rechargement de la page
-    onGuess(letter)             // Envoie la lettre au hook
-    setLetter('')               // Réinitialise le champ
+    event.preventDefault()      // Prevents the page reload
+    onGuess(letter)             // Sends the letter to the hook
+    setLetter('')               // Clears the field
   }
 
-  // --- Calculs de labels pour l'affichage ---
+  // --- Display labels ---
   const modeLabel =
     selectedMode === 'regular' ? 'Brute force'
     : selectedMode === 'streak' ? 'Chain breach'
@@ -214,7 +218,7 @@ export const HomePage = ({ settings, selectedMode }) => {
     : status === 'error' ? 'Network relay unavailable'
     : 'Breach in progress'
 
-  // --- Rendu JSX ---
+  // --- JSX ---
   return (
     <section className="card engine-layout">
       <div className="engine-topbar">
@@ -232,104 +236,103 @@ export const HomePage = ({ settings, selectedMode }) => {
       </div>
 
       <HangmanFigure wrongCount={wrongLetters.length} maxLives={maxLives} />
+      <WordDisplay maskedWord={maskedWord} />
+      <p className="status-line">{statusMessage}</p>
+      {error && <p className="error-line">{error}</p>}
 
-      <WordDisplay word={maskedWord} />
-
-      <Keyboard usedLetters={usedLetters} />
-
-      <form onSubmit={handleSubmit}>
-        <input
-          type="text"
-          value={letter}
-          onChange={(e) => setLetter(e.target.value)}
-          placeholder="Enter a letter"
-        />
-        <button type="submit" disabled={status !== 'playing'}>
-          Guess
-        </button>
-      </form>
-
-      {canUseHint && (
-        <button onClick={onHint} disabled={status !== 'playing'}>
-          Use Hint
-        </button>
+      {selectedMode === 'mindgame' ? (
+        <MindGameGrid cards={mindGameCards} disabled={status !== 'playing'} onReveal={onMindGameReveal} />
+      ) : (
+        <>
+          <form className="guess-form" onSubmit={handleSubmit}>
+            <input
+              type="text"
+              maxLength={1}
+              value={letter}
+              onChange={(event) => setLetter(event.target.value)}
+              placeholder="Enter a letter"
+              disabled={status !== 'playing'}
+            />
+            <button type="submit" disabled={status !== 'playing'}>Inject</button>
+          </form>
+          <Keyboard usedLetters={usedLetters} disabled={status !== 'playing'} onGuess={onGuess} />
+        </>
       )}
 
-      {status === 'won' && <div className="message">🎉 You won!</div>}
-      {status === 'lost' && <div className="message">💀 You lost!</div>}
-      {status === 'error' && <div className="error">Error: {error}</div>}
-
-      <button onClick={startNewGame}>New Game</button>
+      <div className="actions-row">
+        <button onClick={startNewGame}>New target</button>
+        <button disabled={!canUseHint} onClick={onHint}>Use backdoor</button>
+      </div>
     </section>
   )
 }
 ```
 
-**Concepts clés** :
-- **Déstructuration** : `const { status, error, ... } = objet`
-  - Extrait des propriétés d'un objet dans des variables locales
-  - Équivalent de : `const status = result.status; const error = result.error; ...`
-- **Opérateur ternaire** : `condition ? siVrai : siFaux`
-  - Équivalent d'un if/else en une seule ligne
-- **Rendu conditionnel** : `{condition && <élément />}`
-  - N'affiche l'élément QUE si la condition est vraie
-- **Attributs spéciaux** :
-  - `className` (au lieu de `class` car `class` est réservé en JS)
-  - `disabled={condition}` (booléen)
-  - `onChange`, `onSubmit`, `onClick` (événements)
+**Key concepts**:
+- **Destructuring**: `const { status, error, ... } = object`
+  - Extracts properties of an object into local variables
+  - Same as: `const status = result.status; const error = result.error; ...`
+- **Ternary operator**: `condition ? ifTrue : ifFalse`
+  - A one-line if/else
+- **Conditional rendering**: `{condition && <element />}`
+  - Shows the element ONLY when the condition is true
+- **Special attributes**:
+  - `className` (instead of `class`, which is reserved in JS)
+  - `disabled={condition}` (boolean)
+  - `onChange`, `onSubmit`, `onClick` (events)
 
 ---
 
-### 4. **hooks/useHangmanGame.js** — Logique complète du jeu
+### 4. **hooks/useHangmanGame.js** — All the game logic
 
-**Rôle** : Encapsule **TOUTE** la logique métier du jeu du pendu. C'est le « cerveau » de l'application.
+**Role**: encapsulates **ALL** the hangman business logic. It is the "brain" of the application.
 
-#### 4.1 Constants de configuration
+#### 4.1 Configuration constants
 
 ```javascript
 const LIVES_BY_DIFFICULTY = {
-  easy: 9,      // Potence progressive + 6 parties du bonhomme = 9 étapes
-  medium: 6,    // Potence affichée + 6 parties du bonhomme
-  hard: 4,      // Potence affichée + 4 parties du bonhomme (simplifiées)
+  easy: 9,      // Gallows drawn progressively + 6 body parts = 9 steps
+  medium: 6,    // Gallows shown + 6 body parts
+  hard: 4,      // Gallows shown + 4 body parts (grouped)
 }
 
 const SPEEDRUN_SECONDS_BY_DIFFICULTY = {
-  easy: 90,     // 90 secondes pour mode easy
-  medium: 60,   // 60 secondes pour mode medium
-  hard: 45,     // 45 secondes pour mode hard
+  easy: 90,     // 90 seconds in easy
+  medium: 60,   // 60 seconds in medium
+  hard: 45,     // 45 seconds in hard
 }
 ```
 
-**Pourquoi ?** Ces constantes centralisent la configuration. Si tu veux changer le nombre de vies, tu changes ici sans chercher partout.
+**Why?** These constants centralise the configuration. To change the number of lives, change it here instead of searching everywhere.
 
-#### 4.2 État initial
+#### 4.2 Initial state
 
 ```javascript
 const initialState = {
-  secretWord: '',           // Le mot à deviner (API ou fallback)
-  uniqueLetters: [],        // Lettres uniques à trouver, normalisées
-  guessedLetters: [],       // Lettres correctes devinées par le joueur
-  wrongLetters: [],         // Lettres incorrectes propo sées
-  mindGameCards: [],        // Cartes du mode mind game
-  remainingLives: 6,        // Vies restantes (décrémente à chaque erreur)
-  remainingSeconds: null,   // Temps restant (mode speedrun) ou null
-  hintUsed: false,          // Indice utilisé ou non
-  streak: 0,                // Nombre de victoires consécutives
-  status: 'idle',           // État actuel
-  error: '',                // Message d'erreur éventuel
+  secretWord: '',           // The word to guess (API or fallback)
+  uniqueLetters: [],        // Unique letters to find, normalised
+  guessedLetters: [],       // Right letters found by the player
+  wrongLetters: [],         // Wrong letters played
+  mindGameCards: [],        // Cards of the mind game mode
+  remainingLives: 6,        // Lives left (decreases on each mistake)
+  remainingSeconds: null,   // Time left (speedrun mode) or null
+  hintUsed: false,          // Hint used or not
+  streak: 0,                // Consecutive wins
+  status: 'idle',           // Current state
+  error: '',                // Error message, if any
 }
 ```
 
-**Explications** :
-- `status` : machine à états. Valeurs : `'idle'` → `'loading'` → `'playing'` → `'won'|'lost'`
-- `uniqueLetters` : après `getUniqueLetters('café')` → `['c','a','f','e']` (sans doublons, normalisées)
-- `remainingSeconds` : `null` sauf en mode speedrun (sinon = nombre de secondes restantes)
+**Notes**:
+- `status`: state machine. Values: `'idle'` → `'loading'` → `'playing'` → `'won'|'lost'`
+- `uniqueLetters`: `getUniqueLetters('café')` → `['c','a','f','e']` (no duplicates, normalised)
+- `remainingSeconds`: `null` except in speedrun mode (then the number of seconds left)
 
-#### 4.3 Fonction utilitaire : applyGuessToState
+#### 4.3 Helper: applyGuessToState
 
 ```javascript
 const applyGuessToState = (state, letter, mode) => {
-  // Guard clause : si la lettre a déjà été proposée, ne rien faire
+  // Guard clause: letter already played, nothing to do
   if (state.guessedLetters.includes(letter) || state.wrongLetters.includes(letter)) {
     return state
   }
@@ -344,11 +347,11 @@ const applyGuessToState = (state, letter, mode) => {
       ...state,
       guessedLetters,
       status: isWon ? 'won' : 'playing',
-      streak: isWon && mode === 'streak' ? state.streak + 1 : state.streak,
+      streak: isWon && mode === 'streak' ? state.streak + 1 : mode === 'streak' ? state.streak : 0,
     }
   }
 
-  // Mauvaise réponse
+  // Wrong letter
   const wrongLetters = [...state.wrongLetters, letter]
   const remainingLives = state.remainingLives - 1
   const isLost = remainingLives <= 0
@@ -363,32 +366,34 @@ const applyGuessToState = (state, letter, mode) => {
 }
 ```
 
-**Concepts** :
-- **Guard clause** : return précoce qui évite les imbrications `if/else`
-- **every()** : retourne `true` si TOUS les éléments satisfont la condition
+**Concepts**:
+- **Guard clause**: early return that avoids nested `if/else`
+- **every()**: returns `true` if ALL the elements match the condition
   - `[1,2,3].every(x => x > 0)` → `true`
   - `[1,2,3].every(x => x > 2)` → `false`
-- **Spread array** : `[...array, newItem]` crée un nouveau tableau avec tous les éléments + le nouveau à la fin
+- **Array spread**: `[...array, newItem]` creates a new array with every element plus the new one at the end
 
-#### 4.4 Le reducer (machine à états)
+#### 4.4 The reducer (state machine)
 
 ```javascript
 const reducer = (state, action) => {
-  // action = { type: 'NOM_ACTION', payload: données }
+  // action = { type: 'ACTION_NAME', payload: data }
 
   if (action.type === 'START_LOADING') {
     return {
       ...state,
       secretWord: '',
+      uniqueLetters: [],
       guessedLetters: [],
       wrongLetters: [],
+      mindGameCards: action.payload.mindGameCards,
       remainingLives: action.payload.lives,
       remainingSeconds: action.payload.seconds,
       hintUsed: false,
       status: 'loading',
       error: '',
       streak: action.payload.mode === 'streak' ? state.streak : 0,
-      // En mode streak, on PRÉSERVE le streak existant
+      // In streak mode, the current streak is KEPT
     }
   }
 
@@ -432,6 +437,9 @@ const reducer = (state, action) => {
     }
   }
 
+  // REVEAL_MIND_CARD_BY_LETTER: after a hint in mind game mode,
+  // flips the card of the revealed letter (see the source file)
+
   if (action.type === 'USE_HINT') {
     return { ...state, hintUsed: true }
   }
@@ -450,35 +458,35 @@ const reducer = (state, action) => {
     }
   }
 
-  return state // Action inconnue → pas de changement
+  return state // Unknown action → no change
 }
 ```
 
-**Concepts** :
-- **Reducer Pattern** : fonction pure `(state, action) => newState`
-  - Toujours retourner UN NOUVEL objet, jamais modifier l'ancien
-  - Aucun effet de bord (pas de setState, pas d'API call dans le reducer)
-- **Action** : objet `{ type: 'STRING_EXPLICITE', payload: données }`
-- **find()** : retourne le PREMIER élément qui satisfait la condition
-- **map()** : retourne un NOUVEAU tableau avec les mêmes éléments (ou modifiés)
-  - Ici : met à jour une carte en particulier tout en gardant les autres
+**Concepts**:
+- **Reducer pattern**: pure function `(state, action) => newState`
+  - Always return A NEW object, never modify the old one
+  - No side effects (no setState, no API call in the reducer)
+- **Action**: object `{ type: 'EXPLICIT_STRING', payload: data }`
+- **find()**: returns the FIRST element that matches the condition
+- **map()**: returns a NEW array with the same (or modified) elements
+  - Here: updates one card while keeping the others
 
-#### 4.5 Le hook lui-même
+#### 4.5 The hook itself
 
 ```javascript
 export const useHangmanGame = ({ settings, selectedMode }) => {
   const [state, dispatch] = useReducer(reducer, initialState)
 
-  // --- useMemo : mémoriser un calcul coûteux ---
+  // --- useMemo: memoise a computed value ---
   const maxLives = useMemo(() => {
     return LIVES_BY_DIFFICULTY[settings.difficulty] ?? 6
-  }, [settings.difficulty])  // ← recalcule UNIQUEMENT si settings.difficulty change
+  }, [settings.difficulty])  // ← recomputed ONLY when settings.difficulty changes
 
   const speedrunSeconds = useMemo(() => {
     return SPEEDRUN_SECONDS_BY_DIFFICULTY[settings.difficulty] ?? 60
   }, [settings.difficulty])
 
-  // --- useCallback : mémoriser une fonction ---
+  // --- useCallback: memoise a function ---
   const startNewGame = useCallback(async () => {
     dispatch({
       type: 'START_LOADING',
@@ -507,14 +515,14 @@ export const useHangmanGame = ({ settings, selectedMode }) => {
   }, [maxLives, selectedMode, settings.language, speedrunSeconds])
 
 
-  // --- useEffect : au montage du composant ---
+  // --- useEffect: on mount ---
   useEffect(() => {
     startNewGame()
   }, [startNewGame])
-  // Quand startNewGame change (car déps changent) → lance nouvelle partie
+  // When startNewGame changes (its dependencies changed) → starts a new game
 
 
-  // --- useEffect : timer du speedrun ---
+  // --- useEffect: speedrun timer ---
   useEffect(() => {
     if (selectedMode !== 'speedrun' || state.status !== 'playing') {
       return undefined
@@ -522,14 +530,14 @@ export const useHangmanGame = ({ settings, selectedMode }) => {
 
     const timerId = setInterval(() => {
       dispatch({ type: 'TICK', payload: { mode: selectedMode } })
-    }, 1000)  // Chaque 1000 ms (1 seconde)
+    }, 1000)  // Every 1000 ms (1 second)
 
-    return () => clearInterval(timerId)  // Nettoyage : arrête le timer
+    return () => clearInterval(timerId)  // Cleanup: stops the timer
   }, [selectedMode, state.status])
-  // Se ré-exécute si selectedMode ou state.status change
+  // Runs again when selectedMode or state.status changes
 
 
-  // --- Fonctions exposées au composant ---
+  // --- Functions exposed to the component ---
   const onGuess = useCallback(
     (value) => {
       if (!isSingleLetter(value)) return
@@ -564,30 +572,41 @@ export const useHangmanGame = ({ settings, selectedMode }) => {
 
     if (!hiddenLetter) return
 
-    dispatch({
-      type: 'USE_HINT',
-      payload: { letter: hiddenLetter },
-    })
-
+    dispatch({ type: 'USE_HINT' })
     dispatch({
       type: 'GUESS',
       payload: { letter: hiddenLetter, mode: selectedMode },
     })
-  }, [settings.hints, state.hintUsed, state.status, state.uniqueLetters, state.guessedLetters, selectedMode])
 
-  // --- Retour du hook ---
+    if (selectedMode === 'mindgame') {
+      dispatch({ type: 'REVEAL_MIND_CARD_BY_LETTER', payload: { letter: hiddenLetter } })
+    }
+  }, [selectedMode, settings.hints, state.guessedLetters, state.hintUsed, state.status, state.uniqueLetters])
+
+  // --- Derived values ---
+  const maskedWord = useMemo(
+    () => getMaskedWord(state.secretWord, state.guessedLetters),
+    [state.secretWord, state.guessedLetters],
+  )
+  const usedLetters = useMemo(
+    () => [...state.guessedLetters, ...state.wrongLetters],
+    [state.guessedLetters, state.wrongLetters],
+  )
+
+  // --- Hook return value ---
   return {
     status: state.status,
     error: state.error,
-    maskedWord: getMaskedWord(state.secretWord, state.guessedLetters),
-    usedLetters: [...state.guessedLetters, ...state.wrongLetters],
+    maskedWord,
     wrongLetters: state.wrongLetters,
     mindGameCards: state.mindGameCards,
+    usedLetters,
     remainingLives: state.remainingLives,
     maxLives,
     remainingSeconds: state.remainingSeconds,
     streak: state.streak,
-    canUseHint: !state.hintUsed && settings.hints,
+    hintUsed: state.hintUsed,
+    canUseHint: settings.hints && !state.hintUsed && state.status === 'playing',
     onGuess,
     onMindGameReveal,
     onHint,
@@ -596,36 +615,36 @@ export const useHangmanGame = ({ settings, selectedMode }) => {
 }
 ```
 
-**Concepts React clés** :
+**Key React concepts**:
 
-| Hook | Utilité | Exemple |
+| Hook | Purpose | Example |
 |------|---------|---------|
-| `useState(initial)` | État simple | `const [count, setCount] = useState(0)` |
-| `useReducer(fn, init)` | État complexe avec actions | `const [state, dispatch] = useReducer(reducer, initialState)` |
-| `useEffect(fn, deps)` | Effets de bord après rendu | Appels API, timers, abonnements |
-| `useCallback(fn, deps)` | Mémoriser une fonction | Évite re-création à chaque rendu |
-| `useMemo(fn, deps)` | Mémoriser un calcul | Évite recalcul coûteux à chaque rendu |
+| `useState(initial)` | Simple state | `const [count, setCount] = useState(0)` |
+| `useReducer(fn, init)` | Complex state driven by actions | `const [state, dispatch] = useReducer(reducer, initialState)` |
+| `useEffect(fn, deps)` | Side effects after render | API calls, timers, subscriptions |
+| `useCallback(fn, deps)` | Memoise a function | Avoids recreating it on every render |
+| `useMemo(fn, deps)` | Memoise a computation | Avoids recomputing it on every render |
 
-**Pourquoi useCallback et useMemo ?**
-- Sans eux, les fonctions/valeurs seraient recréées à chaque rendu
-- Les composants enfants recevraient des « nouvelles » références → re-rendus inutiles
-- Avec les dépendances correctes → optimisation des performances
+**Why useCallback and useMemo?**
+- Without them, functions and values would be recreated on every render
+- Child components would receive "new" references → needless re-renders
+- With the right dependencies → better performance
 
 ---
 
-### 5. **utils/gameLogic.js** — Fonctions pures
+### 5. **utils/gameLogic.js** — Pure functions
 
-**Rôle** : Logique métier SANS React. Des fonctions pures qui prennent des paramètres et retournent un résultat.
+**Role**: business logic WITHOUT React. Pure functions that take parameters and return a result.
 
 ```javascript
-// --- normalizeChar (privée) ---
+// --- normalizeChar (private) ---
 const normalizeChar = (value) => {
   return value
-    .normalize('NFD')                  // Décompose les accents
-    .replace(/[\u0300-\u036f]/g, '')   // Supprime les diacritiques
-    .toLowerCase()                     // Minuscule
+    .normalize('NFD')                  // Splits letters from their accents
+    .replace(/[̀-ͯ]/g, '')   // Removes the diacritics
+    .toLowerCase()                     // Lower case
 }
-// Exemples : 'É' → 'e', 'Ç' → 'c', 'A' → 'a'
+// Examples: 'É' → 'e', 'Ç' → 'c', 'A' → 'a'
 
 
 // --- isSingleLetter ---
@@ -633,22 +652,24 @@ export const isSingleLetter = (value) => {
   if (!value || value.length !== 1) return false
   return /^[a-z]$/i.test(normalizeChar(value))
 }
-// Exemples : 'a' → true, 'é' → true, "ab" → false, '' → false
+// Examples: 'a' → true, 'é' → true, "ab" → false, '' → false
 
 
 // --- normalizeLetter ---
 export const normalizeLetter = (value) => normalizeChar(value)
-// Raccourci public pour normaliseChar
+// Public shortcut to normalizeChar
 
 
 // --- generateMindGameCards ---
 export const generateMindGameCards = () => {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz'.split('')
 
-  // Fisher-Yates shuffle : mélange uniforme
+  // Fisher-Yates shuffle: uniform shuffle
   for (let index = alphabet.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(Math.random() * (index + 1))
-    ;[alphabet[index], alphabet[randomIndex]] = [alphabet[randomIndex], alphabet[index]]
+    const current = alphabet[index]
+    alphabet[index] = alphabet[randomIndex]
+    alphabet[randomIndex] = current
   }
 
   return alphabet.map((letter, index) => ({
@@ -657,7 +678,7 @@ export const generateMindGameCards = () => {
     state: 'hidden',
   }))
 }
-// Retourne : [{ id: 'a-0', letter: 'a', state: 'hidden' }, ...]
+// Returns: [{ id: 'm-0', letter: 'm', state: 'hidden' }, ...]
 
 
 // --- getUniqueLetters ---
@@ -665,14 +686,14 @@ export const getUniqueLetters = (word) => {
   const letters = word
     .split('')                                // 'café' → ['c','a','f','é']
     .map(normalizeChar)                       // → ['c','a','f','e']
-    .filter((char) => /^[a-z]$/i.test(char))  // Filtre les caractères non-alpha
+    .filter((char) => /^[a-z]$/i.test(char))  // Drops non-letter characters
 
-  return [...new Set(letters)]  // Élimine doublons et reconvertit en tableau
+  return [...new Set(letters)]  // Removes duplicates and converts back to an array
 }
-// Exemples:
-//   getUniqueLetters('café')       → ['c','a','f','e']
-//   getUniqueLetters('hello')      → ['h','e','l','o']
-//   getUniqueLetters('arc-en-ciel') → ['a','r','c','e','n','i','l'] (tiret filtré)
+// Examples:
+//   getUniqueLetters('café')        → ['c','a','f','e']
+//   getUniqueLetters('hello')       → ['h','e','l','o']
+//   getUniqueLetters('arc-en-ciel') → ['a','r','c','e','n','i','l'] (hyphens dropped)
 
 
 // --- getMaskedWord ---
@@ -684,45 +705,40 @@ export const getMaskedWord = (word, guessedLetters) => {
     .map((char) => {
       const normalized = normalizeChar(char)
 
-      // Caractère non-alphabétique : affiche tel quel
+      // Not a letter: shown as is
       if (!/^[a-z]$/i.test(normalized)) {
         return char
       }
 
-      // Lettre devinée : affiche en majuscule
-      if (guessedSet.has(normalized)) {
-        return char.toUpperCase()
-      }
-
-      // Lettre non devinée : underscore
-      return '_'
+      // Guessed letter: original character in upper case, otherwise an underscore
+      return guessedSet.has(normalized) ? char.toUpperCase() : '_'
     })
-    .join(' ')  // Sépare par des espaces pour la lisibilité
+    .join(' ')  // Separates characters with spaces for readability
 }
-// Exemples:
-//   getMaskedWord('café', ['c'])     → "C _ F _"
-//   getMaskedWord('café', ['c','e']) → "C _ F E"
-//   getMaskedWord('hello world', ['e']) → "_ E _ _ _ W O _ _ _"
-//                                        (espace conservé mais pas à deviner)
+// Examples:
+//   getMaskedWord('café', ['c'])     → "C _ _ _"
+//   getMaskedWord('café', ['c','e']) → "C _ _ É"
+//   getMaskedWord('hello world', ['e']) → "_ E _ _ _   _ _ _ _ _"
+//                                        (the space is kept and never needs guessing)
 ```
 
-**Concepts JavaScript** :
+**JavaScript concepts**:
 
-| Concept | Explication | Exemple |
+| Concept | Explanation | Example |
 |---------|-------------|---------|
-| `.split('')` | Convertit string en array de caractères | `'abc'.split('')` → `['a','b','c']` |
-| `.map(fn)` | Applique fonction à chaque élément | `['a','b'].map(x => x.toUpperCase())` → `['A','B']` |
-| `.filter(condition)` | Garde seulement éléments qui satisfont | `[1,2,3].filter(x => x > 1)` → `[2,3]` |
-| `.join(sep)` | Reconvertit array en string avec séparateur | `['a','b'].join('-')` → `'a-b'` |
-| `new Set()` | Ensemble sans doublons ; recherche O(1) | `new Set([1,1,2])` → `Set { 1, 2 }` |
-| `/regex/` | Expressions régulières pour recherche | `/^[a-z]$/i.test('A')` → `true` |
-| `.normalize('NFD')` | Décompose caractères Unicode | `'é'.normalize('NFD')` → `'e´'` |
+| `.split('')` | Turns a string into an array of characters | `'abc'.split('')` → `['a','b','c']` |
+| `.map(fn)` | Applies a function to each element | `['a','b'].map(x => x.toUpperCase())` → `['A','B']` |
+| `.filter(condition)` | Keeps only the matching elements | `[1,2,3].filter(x => x > 1)` → `[2,3]` |
+| `.join(sep)` | Turns an array back into a string with a separator | `['a','b'].join('-')` → `'a-b'` |
+| `new Set()` | Collection without duplicates; O(1) lookup | `new Set([1,1,2])` → `Set { 1, 2 }` |
+| `/regex/` | Regular expressions for matching | `/^[a-z]$/i.test('A')` → `true` |
+| `.normalize('NFD')` | Decomposes Unicode characters | `'é'.normalize('NFD')` → `'e'` + combining `´` |
 
 ---
 
-### 6. **services/hangmanApi.js** — Communication réseau
+### 6. **services/hangmanApi.js** — Networking
 
-**Rôle** : Appelle l'API distante pour récupérer un mot aléatoire.
+**Role**: calls the remote API to get a random word.
 
 ```javascript
 const API_BASE_URL = 'https://hangman.alexischarp.fr'
@@ -743,7 +759,7 @@ export const fetchRandomWord = async (locale) => {
   const body = new URLSearchParams()
 
   if (locale) {
-    body.set('locale', locale)  // Ajoute "locale=fr-FR"
+    body.set('locale', locale)  // Adds "locale=fr-FR"
   }
 
   const controller = new AbortController()
@@ -760,34 +776,38 @@ export const fetchRandomWord = async (locale) => {
     })
 
     if (!response.ok) {
-      return pickFallbackWord(locale)  // Fallback si erreur HTTP
+      return pickFallbackWord(locale)  // Fallback on HTTP error
     }
 
     const data = await response.json()
 
-    if (data.error || !data.word || typeof data.word !== 'string') {
-      return pickFallbackWord(locale)  // Fallback si réponse invalide
+    if (data.error) {
+      return pickFallbackWord(locale)  // Fallback on API error
+    }
+
+    if (!data.word || typeof data.word !== 'string') {
+      return pickFallbackWord(locale)  // Fallback on invalid response
     }
 
     return data.word
   } catch {
-    return pickFallbackWord(locale)  // Fallback si réseau down
+    return pickFallbackWord(locale)  // Fallback when the network is down
   } finally {
     clearTimeout(timeoutId)
   }
 }
 ```
 
-**Concepts async/await** :
+**async/await concepts**:
 
 ```javascript
-// Avant (callbacks/Promises)
+// Before (callbacks/Promises)
 fetch(url)
   .then(response => response.json())
   .then(data => console.log(data))
   .catch(error => console.error(error))
 
-// Après (async/await - plus lisible)
+// After (async/await, easier to read)
 async function getData() {
   try {
     const response = await fetch(url)
@@ -799,152 +819,152 @@ async function getData() {
 }
 ```
 
-**URLSearchParams** : construit un corps de requête
+**URLSearchParams**: builds a request body
 
 ```javascript
 const body = new URLSearchParams()
 body.set('locale', 'fr-FR')
 body.set('difficulty', 'hard')
-// Résultat : "locale=fr-FR&difficulty=hard"
+// Result: "locale=fr-FR&difficulty=hard"
 ```
 
-**AbortController** : timeout de 6 secondes
+**AbortController**: 6-second timeout
 
 ```javascript
 const controller = new AbortController()
 const timeoutId = setTimeout(() => controller.abort(), 6000)
-// Si 6s passent sans réponse → abort automatique
+// No answer after 6 s → automatic abort
 ```
 
-**Fallback local** : 30 mots précachés en cas d'offline
+**Local fallback**: 20 built-in words (10 per language) for offline play
 
 ---
 
-## <a name="concepts-react"></a>⚛️ Concepts React expliqués
+## <a name="react-concepts"></a>⚛️ React concepts explained
 
-### 1. **Hooks React**
+### 1. **React hooks**
 
-Un **hook** est une fonction JavaScript qui commence par `use` et qui utilise les APIs de React.
+A **hook** is a JavaScript function whose name starts with `use` and that uses React's APIs.
 
-#### useState : État simple
+#### useState: simple state
 
 ```javascript
 const [count, setCount] = useState(0)
-// count = 0 (valeur actuelle)
-// setCount = fonction pour changer la valeur
+// count = 0 (current value)
+// setCount = function that changes the value
 
-setCount(5)           // count devient 5
-setCount(prev => prev + 1)  // count devient 6
-// Quand setCount est appelé → React re-rend le composant
+setCount(5)           // count becomes 5
+setCount(prev => prev + 1)  // count becomes 6
+// When setCount is called → React re-renders the component
 ```
 
-#### useReducer : État complexe
+#### useReducer: complex state
 
 ```javascript
 const [state, dispatch] = useReducer(reducer, initialState)
-// state = l'objet d'état actuel
-// dispatch = fonction pour envoyer des actions
+// state = the current state object
+// dispatch = function that sends actions
 
-dispatch({ type: 'ACTION_NAME', payload: données })
-// dispatch envoie une ACTION au reducer
-// Le reducer retourne un nouvel état
+dispatch({ type: 'ACTION_NAME', payload: data })
+// dispatch sends an ACTION to the reducer
+// The reducer returns a new state
 ```
 
-**Quand utiliser ?**
-- `useState` : état simple (nombre, string, booléen)
-- `useReducer` : état complexe avec plusieurs propriétés interdépendantes
+**When to use it?**
+- `useState`: simple state (number, string, boolean)
+- `useReducer`: complex state with several interdependent properties
 
-#### useEffect : Effets de bord
+#### useEffect: side effects
 
 ```javascript
 useEffect(() => {
-  // Code exécuté APRÈS le rendu du composant
-  console.log('Composant rendu')
-  
+  // Runs AFTER the component renders
+  console.log('Component rendered')
+
   return () => {
-    // Nettoyage : exécuté AVANT la prochaine exécution ou démontage
-    console.log('Nettoyage')
+    // Cleanup: runs BEFORE the next run or on unmount
+    console.log('Cleanup')
   }
-}, [dépendance1, dépendance2])
-// Dépendances : re-exécute l'effet si une dépendance change
+}, [dependency1, dependency2])
+// Dependencies: the effect runs again when one of them changes
 ```
 
-**Quand utiliser ?**
-- Appels API
+**When to use it?**
+- API calls
 - Timers (setInterval, setTimeout)
-- Abonnements (WebSocket, etc.)
-- Manipulation du DOM
+- Subscriptions (WebSocket, etc.)
+- DOM manipulation
 
-**Pièges courants** :
+**Common pitfalls**:
 ```javascript
 useEffect(() => {
-  // S'exécute à CHAQUE rendu (MAUVAIS pour les appels API)
+  // Runs on EVERY render (BAD for API calls)
   fetchData()
 })
 
 useEffect(() => {
-  // S'exécute UNE FOIS au montage (BON pour initialisation)
+  // Runs ONCE on mount (GOOD for initialisation)
   fetchData()
 }, [])
 
 useEffect(() => {
-  // S'exécute si dependency change
+  // Runs when dependency changes
   fetchData(dependency)
 }, [dependency])
 ```
 
-#### useCallback : Mémoriser une fonction
+#### useCallback: memoise a function
 
 ```javascript
 const handleClick = useCallback(() => {
-  console.log('Cliqué')
+  console.log('Clicked')
 }, [])
-// Sans useCallback : nouvelle fonction créée à chaque rendu
-// Avec useCallback : même fonction réutilisée (optimisation)
+// Without useCallback: a new function is created on every render
+// With useCallback: the same function is reused (optimisation)
 ```
 
-**Utilité** : Si tu passes cette fonction à un enfant en prop, l'enfant ne se re-rend pas inutilement.
+**Purpose**: when this function is passed to a child as a prop, the child does not re-render needlessly.
 
-#### useMemo : Mémoriser une valeur
+#### useMemo: memoise a value
 
 ```javascript
 const expensiveValue = useMemo(() => {
-  // Calcul coûteux
+  // Expensive computation
   return someExpensiveCalculation()
 }, [dependency])
-// Résultat recalculé UNIQUEMENT si dependency change
+// Result recomputed ONLY when dependency changes
 ```
 
-### 2. **Cycle de vie des composants**
+### 2. **Component lifecycle**
 
 ```
-Utilisateur ouvre l'app
+User opens the app
         ↓
-Composant MONTÉ (mounted) : useEffect avec deps [] s'exécute
+Component MOUNTED: effects run after the first render
         ↓
-Utilisateur interagit : state change
+User interacts: state changes
         ↓
-Composant RE-RENDU : fonction du composant réexécutée, JSX réévalué
+Component RE-RENDERED: the component function runs again, JSX re-evaluated
         ↓
-useEffect avec deps pertinentes s'exécute
+useEffect runs if its dependencies changed
         ↓
-Si deps changent : cleanup s'exécute, puis nouvel effet
+If the dependencies changed: the cleanup runs, then the new effect
         ↓
-Utilisateur navigue : composant DÉMONTÉ (unmounted)
+User navigates away: component UNMOUNTED
         ↓
-useEffect cleanup s'exécute une dernière fois
+useEffect cleanup runs one last time
 ```
 
-### 3. **Immutabilité en React**
+### 3. **Immutability in React**
 
-**Règle d'or** : JAMAIS modifier l'état directement. Toujours retourner UN NOUVEL objet.
+**Golden rule**: NEVER modify state directly. Always return A NEW object.
 
 ```javascript
-// ❌ MAUVAIS : mutation directe
+// ❌ BAD: direct mutation
 state.count = 5
 state.settings.difficulty = 'hard'
 
-// ✅ BON : créer un nouvel objet
+// ✅ GOOD: create a new object
 setState({ ...state, count: 5 })
 setState({
   ...state,
@@ -952,64 +972,62 @@ setState({
 })
 ```
 
-**Pourquoi ?** React détecte les changements EN COMPARANT les références (===), pas le contenu. Un nouvel objet = référence différente = React voit le changement.
+**Why?** React detects changes BY COMPARING references (===), not content. A new object = a different reference = React sees the change.
 
-### 4. **Re-rendu en React**
+### 4. **Re-rendering in React**
 
 ```
-Composant rend
-
-
+Component renders
     ↓
-JSX évalué, résultat en mémoire
+JSX evaluated, result kept in memory
         ↓
-React compare avec ancien JSX (diffing)
+React compares it with the previous JSX (diffing)
         ↓
-Seulement les parties changées sont mises à jour dans le DOM
+Only the changed parts are updated in the DOM
         ↓
-Appel du navigateur pour repaint/reflow
+Browser repaint/reflow
         ↓
-Écran mis à jour
+Screen updated
 ```
 
-**Performance** : Plus un composant est petit, plus vite React peut vérifier les changements.
+**Performance**: the smaller a component, the faster React can check it for changes.
 
 ---
 
-## <a name="flux-complet"></a>🔄 Flux d'une partie de A à Z
+## <a name="game-flow"></a>🔄 A game from start to finish
 
-### 1. Utilisateur accède la page home
+### 1. User opens the home page
 
 ```
-HomePage.jsx se monte
+HomePage.jsx mounts
         ↓
-useHangmanGame() appelé
+useHangmanGame() called
         ↓
-useReducer retourne state = initialState
+useReducer returns state = initialState
         ↓
-useEffect avec dépendance [] déclenche startNewGame()
+useEffect (dependency [startNewGame]) calls startNewGame()
 ```
 
-### 2. startNewGame() s'exécute
+### 2. startNewGame() runs
 
 ```
 dispatch({ type: 'START_LOADING', ... })
         ↓
 Reducer: state.status = 'loading'
         ↓
-HomePage re-rend avec status='loading'
+HomePage re-renders with status='loading'
         ↓
-Message "Initializing target hash..." s'affiche
+"Initializing target hash..." is shown
         ↓
-Pendant ce temps : await fetchRandomWord(locale)
+Meanwhile: await fetchRandomWord(locale)
         ↓
-API appelée (ou fallback local après 6s)
+API called (or local fallback after 6 s)
 ```
 
-### 3. Mot reçu de l'API
+### 3. Word received from the API
 
 ```
-word = 'elephant' (exemple)
+word = 'elephant' (example)
         ↓
 getUniqueLetters('elephant') = ['e','l','p','h','a','n','t']
         ↓
@@ -1019,38 +1037,38 @@ Reducer: state.secretWord = 'elephant', state.uniqueLetters = [...]
         ↓
 Reducer: state.status = 'playing'
         ↓
-HomePage re-rend avec status='playing'
+HomePage re-renders with status='playing'
         ↓
 maskedWord = getMaskedWord('elephant', []) = "_ _ _ _ _ _ _ _"
         ↓
-Clavier activé, champ de saisie prêt
+Keyboard enabled, input field ready
 ```
 
-### 4. Utilisateur tape 'E'
+### 4. User types 'E'
 
 ```
 <input value="e" onChange={...} />
         ↓
-setLetter('e')  ← state local de HomePage change
+setLetter('e')  ← HomePage local state changes
         ↓
-HomePage re-rend, champ affiche "e"
+HomePage re-renders, the field shows "e"
 ```
 
-### 5. Utilisateur clique « Guess »
+### 5. User clicks "Inject"
 
 ```
 handleSubmit(event)
         ↓
-onGuess('e')  ← appelle la fonction du hook
+onGuess('e')  ← calls the hook's function
         ↓
 isSingleLetter('e') = true ✓
         ↓
 dispatch({ type: 'GUESS', payload: { letter: 'e', mode: 'regular' } })
         ↓
-setLetter('')  ← vide le champ
+setLetter('')  ← clears the field
 ```
 
-### 6. Reducer traite GUESS
+### 6. Reducer handles GUESS
 
 ```
 action.type = 'GUESS', payload.letter = 'e'
@@ -1062,12 +1080,12 @@ isCorrect = state.uniqueLetters.includes('e') = true ✓
 guessedLetters = ['e']
         ↓
 isWon = uniqueLetters.every(letter => guessedLetters.includes(letter))
-       = ['e','l','p','h','a','n','t'].every(...) = false (pas toutes devinées)
+       = ['e','l','p','h','a','n','t'].every(...) = false (not all found)
         ↓
-Retourner { ...state, guessedLetters: ['e'], status: 'playing' }
+Returns { ...state, guessedLetters: ['e'], status: 'playing' }
 ```
 
-### 7. HomePage re-rend avec nouvel état
+### 7. HomePage re-renders with the new state
 
 ```
 maskedWord = getMaskedWord('elephant', ['e'])
@@ -1077,16 +1095,16 @@ maskedWord = getMaskedWord('elephant', ['e'])
        normalized in Set(['e']) ? char.toUpperCase() : '_')
   .join(' ')
         ↓
-= "E _ _ _ _ _ _ _"
+= "E _ E _ _ _ _ _"
         ↓
 wrongLetters.length = 0
         ↓
-HangmanFigure re-rend avec wrongCount=0, maxLives=6
+HangmanFigure re-renders with wrongCount=0, maxLives=6
         ↓
-Écran se met à jour avec le mot partiellement découvert
+Screen updates with the partly revealed word
 ```
 
-### 8. Utilisateur propose 'Z' (mauvaise réponse)
+### 8. User plays 'Z' (wrong letter)
 
 ```
 isSingleLetter('z') = true ✓
@@ -1103,64 +1121,62 @@ remainingLives = 6 - 1 = 5
         ↓
 isLost = 5 <= 0 = false
         ↓
-Retourner { ...state, wrongLetters: ['z'], remainingLives: 5, status: 'playing' }
+Returns { ...state, wrongLetters: ['z'], remainingLives: 5, status: 'playing' }
 ```
 
-### 9. HomePage re-rend
+### 9. HomePage re-renders
 
 ```
-maskedWord = getMaskedWord('elephant', ['e'])  (inchangé)
+maskedWord = getMaskedWord('elephant', ['e'])  (unchanged)
         ↓
 wrongLetters = ['z']
         ↓
 remainingLives = 5
         ↓
-HangmanFigure re-rend avec wrongCount=1, maxLives=6
+HangmanFigure re-renders with wrongCount=1, maxLives=6
         ↓
-Dessin du pendu progresse d'une étape (1/9 étapes en mode easy)
+The figure gains one step
         ↓
-usedLetters = ['e', 'z']  ← affiches à l'utilisateur
+usedLetters = ['e', 'z']  ← disabled on the on-screen keyboard
 ```
 
-### 10. Utilisateur remporte ou perd
+### 10. User wins or loses
 
 ```
-Si toutes les lettres sont devinées :
+All letters found:
   ↓
 isWon = true
   ↓
 dispatch → state.status = 'won'
   ↓
-HomePage affiche message "Password cracked." ✓
+HomePage shows "Password cracked." ✓
   ↓
-Clavier désactivé, boutton "New Game" apparaît
+Keyboard and input disabled
 
-Si remainingLives = 0 :
+remainingLives = 0:
   ↓
 isLost = true
   ↓
 dispatch → state.status = 'lost'
   ↓
-HomePage affiche message "Access denied." ❌
+HomePage shows "Trace detected. Access denied." ❌
   ↓
-Mot affiché complètement révélé
-  ↓
-Boutton "New Game" apparaît
+Keyboard and input disabled (the word is not revealed)
 ```
 
-### 11. Utilisateur clique « New Game »
+### 11. User clicks "New target"
 
 ```
-onClick={() => startNewGame()}
+onClick={startNewGame}
         ↓
-dispatch({ type: 'START_LOADING', ... })  ← retour à l'étape 2
+dispatch({ type: 'START_LOADING', ... })  ← back to step 2
 ```
 
 ---
 
-## <a name="gestion-des-états"></a>🎛️ Gestion des états
+## <a name="state-management"></a>🎛️ State management
 
-### État global (App.jsx)
+### Global state (App.jsx)
 
 ```javascript
 const [currentPage, setCurrentPage] = useState('home')
@@ -1168,58 +1184,58 @@ const [settings, setSettings] = useState({ difficulty, hints, language })
 const [selectedMode, setSelectedMode] = useState('regular')
 ```
 
-**Qui peut le modifier ?** :
-- Header (navigation) → change `currentPage`
-- SettingsPage → change `settings`
-- GameModePage → change `selectedMode`
+**Who can change it?**
+- Header (navigation) → changes `currentPage`
+- SettingsPage → changes `settings`
+- GameModePage → changes `selectedMode`
 
-**Impact** :
-- Changer `currentPage` → affiche une page différente
-- Changer `settings` → nouvelle partie avec nouvelle config
-- Changer `selectedMode` → nouvelle partie avec nouveau mode
+**Effect**:
+- Changing `currentPage` → shows another page
+- Changing `settings` → new game with the new configuration
+- Changing `selectedMode` → new game with the new mode
 
-### État local (HomePage.jsx)
+### Local state (HomePage.jsx)
 
 ```javascript
-const [letter, setLetter] = useState('')  // Saisie utilisateur temporaire
+const [letter, setLetter] = useState('')  // Temporary user input
 ```
 
-**Qui peut le modifier ?** : Seulement HomePage
-**Impact** : Affichage du champ texte
+**Who can change it?** Only HomePage
+**Effect**: the text field display
 
-### État du jeu (useHangmanGame)
+### Game state (useHangmanGame)
 
 ```javascript
 const [state, dispatch] = useReducer(reducer, initialState)
-// state = objet complexe avec 11 propriétés
+// state = complex object with 11 properties
 ```
 
-**Chaîne d'actions possibles** :
+**Possible transitions**:
 
 ```
-'idle' 
+'idle'
   ↓ (START_LOADING)
-'loading' 
-  ↓ (START_SUCCESS ou START_ERROR)
-'playing' 
-  ↓ (GUESS ou TICK)
-'won' ou 'lost'
-  ↓ (START_LOADING de nouveau)
+'loading'
+  ↓ (START_SUCCESS or START_ERROR)
 'playing'
+  ↓ (GUESS or TICK)
+'won' or 'lost'
+  ↓ (START_LOADING again)
+'loading' → 'playing'
 ```
 
-**Événements qui changent l'état** :
-- `onGuess` : utilisateur propose lettre → GUESS
-- `onHint` → USE_HINT + GUESS
+**Events that change the state**:
+- `onGuess`: user plays a letter → GUESS
+- `onHint` → USE_HINT + GUESS (+ REVEAL_MIND_CARD_BY_LETTER in mind game mode)
 - `onMindGameReveal` → MIND_REVEAL
-- Timer speedrun → TICK tous les 1000ms
+- Speedrun timer → TICK every 1000 ms
 - `startNewGame` → START_LOADING
 
 ---
 
-## <a name="api"></a>🌐 API et communication réseau
+## <a name="api"></a>🌐 API and networking
 
-### Requête à l'API
+### API request
 
 ```
 POST https://hangman.alexischarp.fr/
@@ -1228,7 +1244,7 @@ Content-Type: application/x-www-form-urlencoded
 Body: locale=fr-FR
 ```
 
-### Réponse attendue
+### Expected response
 
 ```json
 {
@@ -1239,68 +1255,68 @@ Body: locale=fr-FR
 
 ### Timeout
 
-6 secondes maximales. Si pas de réponse → fallback local.
+6 seconds at most. No answer → local fallback.
 
-### Gestion des erreurs
+### Error handling
 
 ```
-Réseau offline
+Network offline
   ↓ catch
-Fallback local
+Local fallback
   ↓
 pickFallbackWord(locale)
   ↓
-Mots précachés : 'maison', 'orage', 'silence'… (30 total)
+Built-in words: 'maison', 'orage', 'silence'… (20 in total)
 ```
 
-### Fallback par locale
+### Fallback by locale
 
-**fr-FR** : 'maison', 'orage', 'silence', 'horizon', 'verrou', 'cendre', 'foret', 'bougie', 'mystere', 'frisson'
+**fr-FR**: 'maison', 'orage', 'silence', 'horizon', 'verrou', 'cendre', 'foret', 'bougie', 'mystere', 'frisson'
 
-**en-GB** : 'shadow', 'whisper', 'midnight', 'lantern', 'hollow', 'graveyard', 'phantom', 'silence', 'mirror', 'moonlight'
+**en-GB**: 'shadow', 'whisper', 'midnight', 'lantern', 'hollow', 'graveyard', 'phantom', 'silence', 'mirror', 'moonlight'
 
 ---
 
-## <a name="modes-de-jeu"></a>🎮 Modes de jeu
+## <a name="game-modes"></a>🎮 Game modes
 
-### Mode regular (standard)
-
-```
-- Nombre de tentatives : 6 (medium) / 9 (easy) / 4 (hard)
-- Pas de timer
-- Pas de streak
-- Pas de cartes
-- Objectif : trouver le mot avant de manquer de vies
-```
-
-### Mode streak (chaîne)
+### Regular mode (Brute force)
 
 ```
-- Nombre de tentatives : 6
-- Pas de timer
-- Compteur streak : +1 par victoire, 0 à la défaite
-- Objectif : remporter le plus d'épisodes consécutifs
-- Le streak persiste même après « New Game »
+- Lives: 6 (medium) / 9 (easy) / 4 (hard)
+- No timer
+- No streak
+- No cards
+- Goal: find the word before running out of lives
 ```
 
-Code dans le reducer :
+### Streak mode (Chain breach)
+
+```
+- Lives: by difficulty, as in regular mode
+- No timer
+- Streak counter: +1 per win, back to 0 on a loss
+- Goal: win as many rounds in a row as possible
+- The streak is kept when starting a new target
+```
+
+Code in the reducer:
 ```javascript
-streak: isWon && mode === 'streak' ? state.streak + 1 : state.streak
+streak: isWon && mode === 'streak' ? state.streak + 1 : mode === 'streak' ? state.streak : 0
 streak: isLost && mode === 'streak' ? 0 : state.streak
 ```
 
-### Mode speedrun (contre la montre)
+### Speedrun mode (Time exploit)
 
 ```
-- Nombre de tentatives : 6
-- Timer : 60 secondes (medium) / 90 (easy) / 45 (hard)
-- Décrémente de 1 chaque seconde
-- Si timer = 0 : défaite automatique
-- Pas de streak
-- Objectif : trouver le mot avant expiration du temps
+- Lives: by difficulty, as in regular mode
+- Timer: 60 seconds (medium) / 90 (easy) / 45 (hard)
+- Decreases by 1 every second
+- Timer at 0: automatic loss
+- No streak
+- Goal: find the word before the time runs out
 ```
 
-Code useEffect :
+useEffect code:
 ```javascript
 useEffect(() => {
   if (selectedMode !== 'speedrun' || state.status !== 'playing') return
@@ -1311,66 +1327,66 @@ useEffect(() => {
 }, [selectedMode, state.status])
 ```
 
-### Mode mind game (cartes)
+### Mind game mode (Cipher memory)
 
 ```
-- 26 cartes (a-z) face cachée
-- Cliquer une carte = reveal lettre
-- Lettre bonne = reste visible
-- Lettre mauvaise = reste visible
-- Même logique qu'une tentative normale
-- Objective : trouver le mot en révélant les cartes
+- 26 face-down cards (a-z), keyboard and text input disabled
+- Clicking a card reveals its letter
+- Right letter = card stays revealed as found
+- Wrong letter = card stays revealed as missed, and costs a life
+- Same logic as a normal guess
+- Goal: find the word by revealing cards
 ```
 
-Code :
+Code:
 ```javascript
 onMindGameReveal(cardId)
   ↓
 dispatch({ type: 'MIND_REVEAL', payload: { cardId, mode } })
   ↓
-Reducer : find carte, apply GUESS logic, update carte state
+Reducer: find the card, apply the GUESS logic, update the card state
 ```
 
 ---
 
-## <a name="syntaxe"></a>💻 Syntaxe et patterns utilisés
+## <a name="syntax"></a>💻 Syntax and patterns
 
 ### JavaScript ES6+
 
 #### Arrow functions
 
 ```javascript
-// Avant (ES5)
+// Before (ES5)
 function add(a, b) { return a + b }
 
-// Après (ES6)
+// After (ES6)
 const add = (a, b) => a + b
 
-// Syntaxe complète (avec accolades)
+// Full syntax (with braces)
 const add = (a, b) => {
   const result = a + b
   return result
 }
 
-// Sans parenthèses si un param
+// No parentheses with a single parameter
 const double = x => x * 2
 ```
 
 #### Destructuring
 
 ```javascript
-// Objets
+// Objects
 const { name, age } = { name: 'Alice', age: 30 }
 // name = 'Alice', age = 30
 
-const { name: personName } = obj  // Renommer
-// personName au lieu de name
+const { name: personName } = obj  // Rename
+// personName instead of name
 
-// Tableaux
+// Arrays
 const [first, second] = [1, 2, 3]
 // first = 1, second = 2
 
-// Dans les paramètres
+// In parameters
 function greet({ name, age }) {
   // ...
 }
@@ -1380,21 +1396,21 @@ greet({ name: 'Alice', age: 30 })
 #### Spread operator
 
 ```javascript
-// Objets
+// Objects
 const obj1 = { a: 1, b: 2 }
 const obj2 = { ...obj1, c: 3 }
 // obj2 = { a: 1, b: 2, c: 3 }
 
 const obj3 = { ...obj1, b: 99 }
-// obj3 = { a: 1, b: 99 }  (remplace b)
+// obj3 = { a: 1, b: 99 }  (b overridden)
 
-// Tableaux
+// Arrays
 const arr1 = [1, 2, 3]
 const arr2 = [...arr1, 4, 5]
 // arr2 = [1, 2, 3, 4, 5]
 
 const arr3 = [...arr1]
-// Copie superficielle
+// Shallow copy
 ```
 
 #### Template literals
@@ -1403,12 +1419,12 @@ const arr3 = [...arr1]
 const name = 'Alice'
 const age = 30
 
-// Avant
-const msg = 'Bonjour ' + name + ', âge: ' + age
+// Before
+const msg = 'Hello ' + name + ', age: ' + age
 
-// Après
-const msg = `Bonjour ${name}, âge: ${age}`
-// Expressions : ${expr}
+// After
+const msg = `Hello ${name}, age: ${age}`
+// Expressions: ${expr}
 ```
 
 #### Optional chaining (?.)
@@ -1417,11 +1433,11 @@ const msg = `Bonjour ${name}, âge: ${age}`
 const obj = { user: { name: 'Alice' } }
 
 obj.user.name              // 'Alice'
-obj.admin?.name            // undefined (pas d'erreur si admin n'existe pas)
-obj.admin?.profile?.email  // Safe chaîning
+obj.admin?.name            // undefined (no error if admin does not exist)
+obj.admin?.profile?.email  // Safe chaining
 
-// Aussi pour fonctions
-obj.callback?.()  // Appelle si existe
+// Also for functions
+obj.callback?.()  // Calls it if it exists
 ```
 
 #### Nullish coalescing (??)
@@ -1431,53 +1447,53 @@ const value = null
 value ?? 'default'  // 'default'
 
 const count = 0
-count ?? 10  // 0 (car 0 n'est pas null/undefined)
+count ?? 10  // 0 (0 is neither null nor undefined)
 
 const name = undefined
 name ?? 'Anonymous'  // 'Anonymous'
 ```
 
-### Patterns React
+### React patterns
 
 #### Guard clauses
 
 ```javascript
-// Mauvais (imbrication)
+// Bad (nesting)
 if (condition1) {
   if (condition2) {
     if (condition3) {
-      // Faire quelque chose
+      // Do something
     }
   }
 }
 
-// Bon (guard clauses)
+// Good (guard clauses)
 if (!condition1) return
 if (!condition2) return
 if (!condition3) return
-// Faire quelque chose
+// Do something
 ```
 
 #### Functional updates
 
 ```javascript
-// Mauvais (peut être obsolète)
+// Bad (may be stale)
 setCount(count + 1)
 
-// Bon (utilise toujours la valeur actuelle)
+// Good (always uses the current value)
 setCount(prev => prev + 1)
 ```
 
 #### Conditional rendering
 
 ```javascript
-// Méthode 1 : if/else
+// Option 1: logical AND
 {status === 'won' && <WinMessage />}
 
-// Méthode 2 : ternaire
+// Option 2: ternary
 {status === 'won' ? <WinMessage /> : <PlayMessage />}
 
-// Méthode 3 : switch (dans une fonction)
+// Option 3: switch (inside a function)
 const renderContent = () => {
   switch (status) {
     case 'won': return <WinMessage />
@@ -1491,40 +1507,40 @@ const renderContent = () => {
 
 ```javascript
 useEffect(() => {
-  // S'exécute à CHAQUE rendu
+  // Runs on EVERY render
 })
 
 useEffect(() => {
-  // S'exécute UNE FOIS au montage
+  // Runs ONCE on mount
 }, [])
 
 useEffect(() => {
-  // S'exécute si count change
+  // Runs when count changes
 }, [count])
 
 useEffect(() => {
-  // S'exécute si count OU name change
+  // Runs when count OR name changes
 }, [count, name])
 ```
 
-**Règle** : inclure TOUTES les variables extérieures qu'on utilise dans l'effet.
+**Rule**: include EVERY outside variable used in the effect.
 
 ---
 
-### TypeScript (non utilisé actuellement)
+### TypeScript (not used yet)
 
-**Pourquoi TypeScript serait utile ?**
-- Erreurs attrapées à la compilation (pas au runtime)
-- Autocomplétion meilleure
-- Documentation du code via types
+**Why would TypeScript help?**
+- Errors caught at compile time (not at runtime)
+- Better autocompletion
+- Code documented through types
 
-**Exemple : typage du reducer**
+**Example: typing the reducer**
 
 ```typescript
-// Sans TypeScript
+// Without TypeScript
 const reducer = (state, action) => { ... }
 
-// Avec TypeScript
+// With TypeScript
 type GameState = {
   secretWord: string
   guessedLetters: string[]
@@ -1534,7 +1550,7 @@ type GameState = {
   error: string
 }
 
-type GameAction = 
+type GameAction =
   | { type: 'START_LOADING'; payload: { lives: number } }
   | { type: 'START_SUCCESS'; payload: { word: string } }
   | { type: 'GUESS'; payload: { letter: string } }
@@ -1543,49 +1559,45 @@ type GameAction =
 const reducer = (state: GameState, action: GameAction): GameState => { ... }
 ```
 
-**Avantages** :
-- `dispatch` impose de respecter les types d'actions
-- `state.invalidProperty` génère une erreur TypeScript
-- Les fonctions retournent des types explicites
+**Benefits**:
+- `dispatch` only accepts the declared action types
+- `state.invalidProperty` is a TypeScript error
+- Functions return explicit types
 
 ---
 
-## 📚 Récapitulatif des fichiers clés
+## 📚 Key files summary
 
-| Fichier | Rôle | État ? | API ? | Re-render ? |
-|---------|------|--------|-------|-------------|
-| `main.jsx` | Point d'entrée | Non | Non | Non |
-| `App.jsx` | Navigation globale | Oui (3 états) | Non | Oui |
-| `HomePage.jsx` | Page du jeu | Oui (letter) | Non (passe au hook) | Oui |
-| `useHangmanGame.js` | Logique du jeu | Oui (reducer) | Oui (appel API) | Non (expose état au composant) |
-| `gameLogic.js` | Fonctions pures | Non | Non | Non |
-| `hangmanApi.js` | Communication réseau | Non | Oui | Non |
-| Composants UI | Affichage | Non | Non | Oui (reçoivent props) |
-
----
-
-## 🎯 Points clés à retenir
-
-1. **React est déclaratif** : tu décris l'UI, React l'afficheensuite (pas comme jQuery où tu fais du DOM imperatif)
-
-2. **Unidirectional data flow** : données parent → enfants via props. Les enfants ne modifient PAS les données directement, ils appellent des fonctions reçues du parent.
-
-3. **État = source de vérité** : chaque donnée importante doit être dans l'état, jamais dans une variable temporaire.
-
-4. **Re-rendu** : React re-exécute les composants quand l'état change. C'est très rapide grâce à la virtualisation du DOM.
-
-5. **Hooks** : permettent d'utiliser l'état et les effet s de bord dans des composants fonctionnels (pas de classes).
-
-6. **Immutabilité** : toujours créer UN NOU VEL objet/tableau au lieu de modifier l'existant.
-
-7. **Séparation des responsabilités** :
-   - Composants = affichage
-   - Hooks = logique
-   - Services = réseau
-   - Utils = calculs
-
-8. **Fallback strategy** : si l'API est down, utiliser des données locales précachées.
+| File | Role | State? | API? | Re-render? |
+|------|------|--------|------|------------|
+| `main.jsx` | Entry point | No | No | No |
+| `App.jsx` | Global navigation | Yes (3 states) | No | Yes |
+| `HomePage.jsx` | Game page | Yes (letter) | No (goes through the hook) | Yes |
+| `useHangmanGame.js` | Game logic | Yes (reducer) | Yes (API call) | No (exposes state to the component) |
+| `gameLogic.js` | Pure functions | No | No | No |
+| `hangmanApi.js` | Networking | No | Yes | No |
+| UI components | Display | No | No | Yes (receive props) |
 
 ---
 
-**Document prêt à importer dans Notion ! 🚀**
+## 🎯 Key takeaways
+
+1. **React is declarative**: you describe the UI and React renders it (unlike jQuery, where you drive the DOM imperatively)
+
+2. **Unidirectional data flow**: data goes from parent to children through props. Children do NOT modify the data directly, they call functions received from the parent.
+
+3. **State is the source of truth**: every important piece of data lives in state, never in a temporary variable.
+
+4. **Re-rendering**: React re-runs components when state changes. It is fast thanks to the virtual DOM.
+
+5. **Hooks**: bring state and side effects to function components (no classes).
+
+6. **Immutability**: always create A NEW object/array instead of modifying the existing one.
+
+7. **Separation of concerns**:
+   - Components = display
+   - Hooks = logic
+   - Services = networking
+   - Utils = computations
+
+8. **Fallback strategy**: if the API is down, use built-in local data.

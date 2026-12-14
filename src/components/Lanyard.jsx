@@ -27,7 +27,7 @@ const IdentityCard = ({ isMobile }) => {
 
   return (
     <group scale={2.15} position={[0, -1.2, -0.05]}>
-      {/* Corps métallique de la carte */}
+      {/* Metal card body */}
       <mesh>
         <boxGeometry args={[1.68, 2.34, 0.08]} />
         <meshPhysicalMaterial
@@ -40,19 +40,19 @@ const IdentityCard = ({ isMobile }) => {
         />
       </mesh>
 
-      {/* Liseré vert métallique */}
+      {/* Metallic green edge */}
       <mesh position={[0, 0, 0.041]}>
         <planeGeometry args={[1.62, 2.28]} />
         <meshBasicMaterial color="#1b8d65" transparent opacity={0.5} />
       </mesh>
 
-      {/* Panneau frontal sombre */}
+      {/* Dark front panel */}
       <mesh position={[0, 0, 0.045]}>
         <planeGeometry args={[1.56, 2.2]} />
         <meshBasicMaterial color="#04100c" transparent opacity={0.96} />
       </mesh>
 
-      {/* === HEADER === */}
+      {/* Header */}
       <mesh position={[0, 0.97, 0.05]}>
         <planeGeometry args={[1.5, 0.14]} />
         <meshBasicMaterial color="#0a1e16" transparent opacity={0.95} />
@@ -69,8 +69,8 @@ const IdentityCard = ({ isMobile }) => {
         ID // 042-A7
       </Text>
 
-      {/* === PHOTO === */}
-      {/* Anneau extérieur */}
+      {/* Photo */}
+      {/* Outer ring */}
       <mesh position={[0, 0.42, 0.05]}>
         <ringGeometry args={[0.31, 0.345, 64]} />
         <meshBasicMaterial color="#1b8d65" transparent opacity={0.9} />
@@ -80,7 +80,7 @@ const IdentityCard = ({ isMobile }) => {
         <circleGeometry args={[0.38, 64]} />
         <meshBasicMaterial color="#082018" transparent opacity={0.85} />
       </mesh>
-      {/* Fond photo */}
+      {/* Photo background */}
       <mesh position={[0, 0.42, 0.052]}>
         <circleGeometry args={[0.31, 64]} />
         <meshBasicMaterial color="#020806" transparent opacity={1} />
@@ -91,7 +91,7 @@ const IdentityCard = ({ isMobile }) => {
         <meshBasicMaterial map={photoTexture} transparent alphaTest={0.15} />
       </mesh>
 
-      {/* === NOM === */}
+      {/* Name */}
       <Text position={[0, 0, 0.058]} fontSize={0.14} color="#d8ffe5" anchorX="center" anchorY="middle" maxWidth={1.4} textAlign="center">
         YOUMA
       </Text>
@@ -105,8 +105,8 @@ const IdentityCard = ({ isMobile }) => {
         WEB · FULL · STACK
       </Text>
 
-      {/* === BLOC INFOS === */}
-      {/* Séparateur horizontal */}
+      {/* Info block */}
+      {/* Horizontal divider */}
       <mesh position={[0, -0.46, 0.052]}>
         <planeGeometry args={[1.3, 0.003]} />
         <meshBasicMaterial color="#1b8d65" transparent opacity={0.4} />
@@ -126,18 +126,18 @@ const IdentityCard = ({ isMobile }) => {
         CIPHER-01
       </Text>
 
-      {/* Séparateur horizontal */}
+      {/* Horizontal divider */}
       <mesh position={[0, -0.72, 0.052]}>
         <planeGeometry args={[1.3, 0.003]} />
         <meshBasicMaterial color="#1b8d65" transparent opacity={0.4} />
       </mesh>
 
-      {/* === FOOTER === */}
+      {/* Footer */}
       <mesh position={[0, -0.93, 0.05]}>
         <planeGeometry args={[1.42, 0.2]} />
         <meshBasicMaterial color="#0a1e16" transparent opacity={0.95} />
       </mesh>
-      {/* Bandeau d'accent */}
+      {/* Accent strip */}
       <mesh position={[-0.66, -0.93, 0.052]}>
         <planeGeometry args={[0.06, 0.2]} />
         <meshBasicMaterial color="#2af7a4" transparent opacity={0.9} />
@@ -161,7 +161,7 @@ const IdentityCard = ({ isMobile }) => {
         CIPHER BREACH UNIT · CLASSIFIED
       </Text>
 
-      {/* === COINS DÉCORATIFS === */}
+      {/* Decorative corners */}
       <CornerBracket position={[-0.74, 1.04, 0.052]} rotation={[0, 0, 0]} />
       <CornerBracket position={[0.74, 1.04, 0.052]} rotation={[0, 0, -Math.PI / 2]} />
       <CornerBracket position={[0.74, -1.04, 0.052]} rotation={[0, 0, Math.PI]} />

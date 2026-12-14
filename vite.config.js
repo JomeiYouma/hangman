@@ -17,7 +17,7 @@ const getGithubPagesBase = () => {
     return '/'
   }
 
-  // Si le repo est de type "username.github.io", la racine Pages est '/'.
+  // A "username.github.io" repo is served from the Pages root.
   if (repoName.endsWith('.github.io')) {
     return '/'
   }

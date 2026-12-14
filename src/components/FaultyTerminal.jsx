@@ -271,8 +271,8 @@ export default function FaultyTerminal({
   }, [])
 
   useEffect(() => {
-    // L'offset temporel est initialisé dans l'effet pour rester compatible
-    // avec la règle de pureté React (pas de Math.random dans le rendu).
+    // The time offset is set inside the effect to keep render pure
+    // (no Math.random during render).
     if (timeOffsetRef.current === 0) {
       timeOffsetRef.current = Math.random() * 100
     }
